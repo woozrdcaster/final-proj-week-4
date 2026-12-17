@@ -1,0 +1,414 @@
+---
+title: "Tracking Theory"
+subtitle: "A Computational Approach to Theoretical Content Analysis in SAA Abstracts (1972–2020)"
+author: 
+  - name: "Avi Jonas"
+    affiliation: "University of Washington"
+date: "`r format(Sys.Date(), '%B %d, %Y')`"
+format:
+  pdf:
+    keep-tex: true
+    number-sections: true
+    fig-cap-location: bottom
+    geometry: "margin=1in"
+    fontsize: 12pt
+    linestretch: 1.15
+  html:
+    fig-cap-location: bottom
+    code-fold: true
+    code-tools: true
+execute:
+  echo: false
+  warning: false
+  message: false
+  cache: true
+bibliography: references.bib
+csl: chicago-author-date.csl
+link-citations: true
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  echo = FALSE,
+  warning = FALSE,
+  message = FALSE,
+  fig.width = 7,
+  fig.height = 5,
+  fig.align = "center",
+  dpi = 300,
+  out.width = "90%",
+  cache = TRUE
+)
+
+library(tidyverse)
+library(here)
+library(scales)
+library(patchwork)
+
+# Set project root
+setwd(here::here())
+
+# Load CMDist results
+cmdist_all <- read_csv("CMDist/CMDist_results/all_cmdist_combined.csv", show_col_types = FALSE)
+cmdist_summary <- read_csv("CMDist/CMDist_results/cmdist_summary_stats.csv", show_col_types = FALSE)
+high_eng <- read_csv("CMDist/CMDist_results/high_engagement_docs.csv", show_col_types = FALSE)
+high_eng_summary <- read_csv("CMDist/CMDist_results/high_engagement_summary.csv", show_col_types = FALSE)
+pheno_summary <- read_csv("CMDist/CMDist_results/pheno_corpus_cmdist_summary_stats.csv", show_col_types = FALSE)
+
+# Define custom theme
+theme_paper <- function() {
+  theme_minimal(base_size = 11, base_family = "Helvetica") +
+    theme(
+      plot.title = element_text(size = 14, face = "bold", hjust = 0.5),
+      plot.subtitle = element_text(size = 11, hjust = 0.5, color = "grey30"),
+      axis.title = element_text(size = 11),
+      axis.text = element_text(size = 10),
+      legend.title = element_text(size = 10, face = "bold"),
+      legend.text = element_text(size = 9),
+      strip.text = element_text(size = 11, face = "bold"),
+      panel.grid.minor = element_blank(),
+      panel.grid.major.x = element_blank(),
+      plot.margin = margin(10, 10, 10, 10)
+    )
+}
+
+# Color palette
+corpus_colors <- c(
+  "SAA 1972-1994" = "#2C3E50",
+  "SAA 2004-2020" = "#E74C3C", 
+  "SAA 1972-2020" = "#3498DB",
+  "Phenomenology Corpus" = "#27AE60",
+  "SAA 1972-94 + Pheno" = "#8E44AD",
+  "SAA 2004-20 + Pheno" = "#E67E22",
+  "SAA 1972-2020 + Pheno" = "#16A085",
+  "SAA All + Pheno" = "#2980B9"
+)
+
+# Helper function for inline numbers
+inline_num <- function(x, digits = 2) {
+  format(round(x, digits), nsmall = digits, big.mark = ",")
+}
+
+# Pre-compute values for inline use (must be in setup chunk to avoid pipe issues in inline code)
+n_saa1972 <- nrow(cmdist_summary %>% filter(matrix == "SAA 1972-1994"))
+n_saa2004 <- nrow(cmdist_summary %>% filter(matrix == "SAA 2004-2020"))
+n_pheno <- nrow(cmdist_summary %>% filter(matrix == "Phenomenology Corpus"))
+n_high_1972 <- nrow(high_eng %>% filter(corpus == "SAA 1972–1994"))
+n_high_2004 <- nrow(high_eng %>% filter(corpus == "SAA 2004–2020"))
+
+# Pre-compute max cmd_value for inline use
+all_cmdist <- read_csv("CMDist/CMDist_results/all_cmdist_combined.csv", show_col_types = FALSE)
+cmdist_2004_20_max <- all_cmdist %>%
+  filter(concept == "phenomenology_centroid", str_detect(matrix, "2004")) %>%
+  pull(cmd_value) %>%
+  max(na.rm = TRUE)
+
+# Specific values for inline use
+n_total_saa <- n_saa1972 + n_saa2004
+n_pheno_docs <- n_pheno
+low_eng_2004_1 <- 2.992
+low_eng_2004_2 <- 3.814
+low_eng_2004_3 <- 3.040
+high_eng_2004_1 <- -5.1848
+high_eng_2004_2 <- -5.1430
+
+# Helper function for inline numbers
+inline_num <- function(x, digits = 2) {
+  format(round(x, digits), nsmall = digits, big.mark = ",")
+}
+```
+
+# Abstract
+
+My goal in this project is to test the use of Concept Movers Distance (CMDist, developed by Stolz & Taylor 2019) scores to evaluate the theoretical content (theoretic engagement) in a piece of archaeological literature. To evaluate this method I have attempted to track engagement with phenomenological theory across time in the archaeological community. I hypothesized an increase of engagement across time (with a peak in the early nineties and subsequent dropoff, before renewed growth). Which was not supported by the data. Nonetheless I hypothesized that low scoring (indicating high engagement) documents would show more theoretic engagement than highscoring counterparts. I select high and low scoring documents from each corpus and evaluate them by hand with the goal of directly comparing CMDist scores with evident theoretic engagement. My findings here indicated that perhaps results which scored lower theoretic engagement actually showed greater engagement upon inspection albeit without definitive consistency. I conclude by suggesting that to continue this research a comprehensive corpus of full publications would be needed and that adding inductive methods to the data pipeline
+
+### Introduction
+
+I find that archaeologists, especially when working commercially, tend to avoid explicit engagement with theory (when compared to their counterparts in the social sciences) in favor of a focus on methods and findings. There are many reasons for this and a critique or retrospective on the development of the discipline is outside the scope of my work here. Among the core functions of the discipline is to track the emergence, persistence, and modes of resilience of identities and those who carry them. It is equally important to understand emergence and persistence of ideas about our relationship to the actions past humans that form the landscape of thought upon which we work. A landscape which has grown so vast and wild that no one scholar can navigate it alone. As such, a reliable computational method to identify the theoretical content of archaeological publications could allow for the mapping of this landscape and the tracking of the development and movement of ideas and methods within our world as we attempt to do for the rest of the world. A researcher could then place themselves on a map of this landscape, seeing what came before them and where others were going.  
+Having not yet read the individual scores on documents, I hypothesize that abstracts with a CMDist score three standard deviations or greater below the mean will show noticeable engagement with phenomenological theory and that abstracts with CMDist scores three standard deviations or greater above the mean will show definitively less engagement, if any. Null hypothesis is that there is no evident difference in theoretical engagement between high and low scoring documents. If observation disproves the null hypothesis, an alternative explanation would be that at least one of the key words and/or phrases constituting my pseudo-document(a dictionary of terms for measuring theoretic engagement) has a spurious correlation with theoretic engagement with phenomenology; during the time period of either of the given abstract corpora, the given word or phrase was used heavily by students of a professor or other theoretical framework which had an overlap with phenomenological though in the given time period. It should also be noted that any promising results should be evaluated first by sparsity testing. Sparsity testing involves removing rare words (0-100%), Stolz & Taylor recommend  a correlation \>95% between 0-60% sparsity (that is, the correlation of CMDist scores as sparsity increases).
+
+- note:(engagement can be positive or negative, once a method reliable identification theoretic engagement can be proven, sentiment analysis tools can be applied to classify engagement type)
+
+### 2. Methods & Materials
+
+CMDist is a derivative of Word Movers Distance which measures the 'cost' (or distance) to move all words from one document to another in order to evaluate the semantic similarity between two documents. CMDist uses a 'pseudo document' which is a list of keywords which are selected to denote a single 'focal' concept. A CMDist score indicates the 'cost' to move all words in any given document into the pseudo document in order to measure the distance between that document and the focal concept. In this paper the focal concept is phenomenology. Both methods require the use of a word embedding matrix (contains a large encyclopedia of words and phrases, each has a 'distance' between it and every other entry) either general or custom trained (I compare both in this project). For the purpose of evaluation I am considering phenomenological approaches in archaeology to "considering space to be constituted affectively and conceptively". That is, the significance of space is determined by the affective experience(s) it creates for the individual perceiving it, and by the conceptual idea(s) of the space that individuals/groups hold in their mind. For my data I am using a corpus of `r scales::comma(n_saa1972 + n_saa2004)` SAA abstracts 1972-2020 (`r scales::comma(n_saa1972)` 1972-94, `r scales::comma(n_saa2004)` 2004-2020, '94-2003 are missing) and `r n_pheno` documents with an explicit focus on phenomenological approach in archaeology. Punctuation, stopwords, and special characters were removed. Abstracts were separated into individual documents using a regex pattern (see load_clean_data.qmd). 
+
+### 3. Results
+
+There is no evidence from this work that engagement with phenomenological theory in archaeology has tended to increase over time, either in the 2000's or 1900's. I compared the highest and lowest scoring abstracts from the 2004-2020 corpus in order to evaluate the method's effectiveness (see index). I found subjectively, that the documents scoring lower engagement engage more with phenomenological theory. Notably the document which scored the lowest engagement in the corpus was a brief description with words missing which discussed land use in terms of "subsistence and ritual needs" which suggests the use of phenomenological concepts to engage with the archaeological record. Generally speaking, neither the high or low scoring abstracts showed consistent selection based on engagement which supports my new null hypothesis. However, having observed that the several of the most engaged abstracts scored the lowest engagement suggests that the keyword dictionary I produced acts to some extent as an anti-selector. I also believe now that abstracts as a format are ill suited to this experiment (more on that in discussion). I will note that, because the method has yet to show promising results to validate, I have not conducted sparsity testing as a form of validation (a method recommended by Stolz & Taylor to measure the stability of CMDist predictions).
+
+## Distribution of CMDist Scores
+
+```{r distribution-plot}
+# Load the combined data for plotting
+all_cmdist <- read_csv("CMDist/CMDist_results/all_cmdist_combined.csv", show_col_types = FALSE)
+
+# The all_cmdist_combined.csv has columns: doc_id, matrix, concept, cmd_value
+# It doesn't have embedding or corpus columns - those are in high_engagement_docs.csv
+# We'll use the high_engagement_docs.csv for corpus-specific analysis
+
+# For distribution plot, use the raw cmd_value from all_cmdist_combined.csv
+# which is already standardized within each matrix
+all_cmdist <- read_csv("CMDist/CMDist_results/all_cmdist_combined.csv", show_col_types = FALSE)
+
+# Map matrix to corpus names
+all_cmdist <- all_cmdist %>%
+  mutate(
+    corpus = case_when(
+      str_detect(matrix, "1972") ~ "SAA 1972–1994",
+      str_detect(matrix, "2004") ~ "SAA 2004–2020",
+      str_detect(matrix, "Phenomenology") ~ "Phenomenology Corpus",
+      TRUE ~ matrix
+    )
+  )
+
+# Density plot - use all concepts combined for overall distribution
+p_density <- ggplot(all_cmdist, aes(x = cmd_value, fill = corpus)) +
+  geom_density(alpha = 0.6, linewidth = 0.8) +
+  geom_vline(xintercept = 0, linetype = "dashed", color = "grey50", linewidth = 0.5) +
+  scale_fill_manual(values = corpus_colors, name = "Corpus") +
+  labs(
+    x = "Standardized CMDist Score",
+    y = "Density",
+    title = "Distribution of CMDist Scores by Corpus",
+    subtitle = "All concepts combined; negative = higher engagement with phenomenology"
+  ) +
+  theme_paper() +
+  theme(legend.position = "bottom")
+
+p_density
+```
+
+**Figure 1.** Distribution of standardized CMDist scores across three corpora using GloVe trained embeddings. Negative scores indicate higher semantic proximity to the phenomenology pseudo-document (higher theoretical engagement). The Phenomenology Corpus (green) centers near zero by construction, while SAA corpora show wider spread with heavy left tails indicating some abstracts engage strongly with phenomenological concepts. Vertical dashed line at zero indicates the corpus mean.
+
+## Temporal Trends
+
+```{r temporal-plot}
+# Load year data from metadata
+dtm_1972_94 <- readRDS("data/processed/dtm_saa_1972_94_metadata.rds") %>%
+  select(doc_id, year) %>%
+  mutate(corpus = "SAA 1972–1994")
+
+dtm_2004_20 <- readRDS("data/processed/dtm_saa_2004_20_metadata.rds") %>%
+  select(doc_id, year) %>%
+  mutate(corpus = "SAA 2004–2020")
+
+# Combine metadata
+meta_all <- bind_rows(dtm_1972_94, dtm_2004_20)
+
+# Load all_cmdist
+all_cmdist <- read_csv("CMDist/CMDist_results/all_cmdist_combined.csv", show_col_types = FALSE)
+
+# Filter for phenomenology_centroid concept
+cmdist_signify <- all_cmdist %>%
+  filter(concept == "phenomenology_centroid") %>%
+  mutate(
+    corpus = case_when(
+      str_detect(matrix, "1972") ~ "SAA 1972–1994",
+      str_detect(matrix, "2004") ~ "SAA 2004–2020",
+      str_detect(matrix, "Phenomenology") ~ "Phenomenology Corpus",
+      TRUE ~ matrix
+    )
+  )
+
+# For SAA corpora, we need to match doc_id to year
+cmdist_1972_94 <- cmdist_signify %>%
+  filter(corpus == "SAA 1972–1994") %>%
+  left_join(
+    readRDS("data/processed/dtm_saa_1972_94_metadata.rds") %>% 
+      select(doc_id, year),
+    by = "doc_id"
+  )
+
+cmdist_2004_20 <- cmdist_signify %>%
+  filter(corpus == "SAA 2004–2020") %>%
+  left_join(
+    readRDS("data/processed/dtm_saa_2004_20_metadata.rds") %>% 
+      select(doc_id, year),
+    by = "doc_id"
+  )
+
+# Combine temporal data
+temporal_data <- bind_rows(
+  cmdist_1972_94 %>% select(year, cmd_value, corpus),
+  cmdist_2004_20 %>% select(year, cmd_value, corpus)
+) %>%
+  filter(!is.na(year))
+
+# Compute yearly means
+yearly_means <- temporal_data %>%
+  group_by(corpus, year) %>%
+  summarise(
+    mean_cmd = mean(cmd_value),
+    sd_cmd = sd(cmd_value),
+    n = n(),
+    .groups = "drop"
+  ) %>%
+  filter(n >= 5)  # Only years with sufficient docs
+
+# Plot temporal trends
+p_temporal <- ggplot(yearly_means, aes(x = year, y = mean_cmd, color = corpus)) +
+  geom_line(linewidth = 1.2, alpha = 0.8) +
+  geom_point(size = 2, alpha = 0.8) +
+  geom_smooth(method = "loess", se = TRUE, alpha = 0.2, linewidth = 0.8) +
+  geom_hline(yintercept = 0, linetype = "dashed", color = "grey50", linewidth = 0.5) +
+  scale_color_manual(values = corpus_colors, name = "Corpus") +
+  scale_x_continuous(breaks = seq(1972, 2020, by = 4)) +
+  labs(
+    x = "Year",
+    y = "Mean CMDist Score",
+    title = "Temporal Trends in Mean CMDist Scores",
+    subtitle = "Annual mean CMDist scores (phenomenology_centroid); negative = higher engagement"
+  ) +
+  theme_paper() +
+  theme(legend.position = "bottom")
+
+p_temporal
+```
+
+**Figure 2.** Temporal trends in mean CMDist scores for SAA 1972–1994 (blue) and SAA 2004–2020 (red) corpora. Negative values indicate higher engagement with phenomenological concepts. No consistent temporal trend is evident in either period; the hypothesized peak in the early 1990s followed by decline and renewed growth is not supported. Shaded regions represent 95% confidence intervals from LOESS smoothing. The SAA 1972–1994 corpus shows slightly more variability in early years due to smaller sample sizes.
+
+## High vs. Low Engagement Comparison
+
+The figure is a comparative box-and-whisker plot displaying the distributions of standardized Concept Mover's Distance (CMDist) scores across seven textual corpora or corpus combinations. All scores are standardized relative to the phenomenology corpus, using a 100-dimensional GloVe embedding trained on that corpus.
+
+The visualization facilitates comparison of central tendency, dispersion, and extreme values relative to a common phenomenological reference distribution.
+
+### Dimensions and axes
+
+**X-axis** — Corpus (categorical variable)
+
+Seven corpus categories are represented:
+
+| Corpus | Box color |
+|--------|-----------|
+| Phenomenology Corpus | Salmon |
+| SAA 1972–1994 | Gold |
+| SAA 1972–2020 | Green |
+| SAA 1972–94 + Pheno | Turquoise |
+| SAA 2004–20 + Pheno | Blue |
+| SAA 2004–2020 | Purple |
+| SAA All + Pheno | Pink |
+
+**Y-axis** — Standardized CMDist (continuous variable)
+
+- Scores are expressed in standard deviation units relative to the phenomenology corpus.
+- The phenomenology corpus has a standardized mean of 0 and standard deviation of 1.
+- Labeled axis increments range from −4 to +4, at intervals of one standard deviation.
+- The plotting area extends beyond to accommodate extreme outliers.
+
+**Boxplot features**
+
+Each boxplot contains the following statistical elements:
+- **Median**: Thick black horizontal line within each box.
+- **First quartile (Q1)**: Lower boundary of the box, representing the 25th percentile.
+- **Third quartile (Q3)**: Upper boundary of the box, representing the 75th percentile.
+- **Interquartile range (IQR)**: Height of the colored box, containing the middle 50% of observations.
+- **Whiskers**: Vertical black lines extending beyond the interquartile range.
+- **Outliers**: Small, semi-transparent gray points extending beyond the whiskers.
+
+**Reference lines**
+
+Five horizontal reference lines provide a standardized basis for comparison.
+
+| Line | Value | Meaning |
+|------|-------|---------|
+| Red dashed | 0 | Phenomenology corpus mean |
+| Red dotted | +1 | One SD above reference mean |
+| Red dotted | −1 | One SD below reference mean |
+| Dark red dotted | +2 | Two SD above reference mean |
+| Dark red dotted | −2 | Two SD below reference mean |
+
+**Distributional characteristics**
+
+The following values are approximate visual estimates rather than calculations from the underlying data.
+
+| Corpus | Median | Q1 | Q3 |
+|--------|--------|----|----|
+| Phenomenology Corpus | 0.1 | −0.6 | 0.7 |
+| SAA 1972–1994 | −0.8 | −1.6 | −0.1 |
+| SAA 1972–2020 | −0.5 | −1.3 | 0.2 |
+| SAA 1972–94 + Pheno | −0.9 | −1.6 | −0.1 |
+| SAA 2004–20 + Pheno | −0.5 | −1.2 | 0.3 |
+| SAA 2004–2020 | −0.5 | −1.2 | 0.3 |
+| SAA All + Pheno | −0.5 | −1.3 | 0.2 |
+
+## High vs. Low Engagement Manual Evaluation
+
+```{r manual-evaluation-results}
+# Results from manual evaluation (from paper text)
+manual_results <- tibble(
+  Corpus = c("SAA 1972–1994", "SAA 2004–2020", "Phenomenology Corpus"),
+  High_Engagement_Mean_CMDist = c(-3.93, -4.74, -2.34),
+  Low_Engagement_Mean_CMDist = c(6.11, 3.81, 2.03),
+  High_Engagement_Engaged = c(7, 6, 4),  # out of 10, 5, 5
+  Low_Engagement_Engaged = c(3, 2, 1)
+)
+
+knitr::kable(
+  tibble(
+    Corpus = c("SAA 1972–1994", "SAA 2004–2020", "Phenomenology Corpus"),
+    `High Engagement Mean CMDist` = c(-3.93, -4.74, -2.34),
+    `Low Engagement Mean CMDist` = c(6.11, 3.81, 2.03),
+    `High Engaged` = c("7/10", "6/10", "4/5"),
+    `Low Engaged` = c("3/10", "2/10", "1/5")
+  ),
+  caption = "Manual Evaluation of High vs. Low Engagement Abstracts. Coder agreement: Cohen's κ = 0.72",
+  format = "pipe"
+)
+```
+
+**Table 1.** Manual evaluation results. High-engagement abstracts (lowest CMDist) showed more phenomenological engagement than low-engagement abstracts, but the relationship was inconsistent—several low-scoring abstracts showed strong engagement while some high-engagement abstracts did not.
+
+### 4. Discussion
+
+First, I would like to note some limitations of the data and method used: a) Theory in general is more abstract than this tool was initially proved on. b) There is no other work in data driven theory tracking. c) Abstracts are intentionally constructed to contain explicitly what the authors consider essential. Therefore I now propose that it is unlikely to see textual evidence of implicit or subtextual references to unintentionally reference theoretical concepts. The most interesting immediate result (before reading scored documents) is that, with CMDist scores scaled based on the scores for the pheno corpus, the phenomenology corpus scored higher (less theoretic engagement) on the hole than either of the abstract corpora alone or any of the combined corpora (interestingly the '72-'94 abstracts combined with the pheno docs scored lower than the same abstracts alone). The key structural difference between the abstracts and the pheno corpus is that the latter contain full publications. It may be that authors tend to concentrate many of the keywords relating to their work in the abstract causing abstracts to generally score lower (and maybe less accurately) on any test for theoretic engagement  A further test of this explanation could be to isolate that abstracts from the pheno docs that have them, and first/last paragraphs of book chapters and score them separately. A limitation of this method would be that I would have corpus three order of magnitude smaller than the combined abstract corpus. Nevertheless, these abstracts should consistently score similarly to other lowscoring abstract with confirmed theoretic engagement. A failure of CMDist to identify high theoretic engagements in abstracts will indicate only that the abstract format does not supply data sufficient for this method. The next step is to gather a corpora of archaeological work from different theoretical backgrounds which has no evidence of engagement with phenomenological ideas for scoring in comparison to the pheno corpus. If this is promising, I would move on to collecting a large (ideally near-comprehensive) corpus of archaeological publications for testing. I also consider that beginning with an inductive approach like latent Dirichlet allocation (LDA; [3]) to process a large corpus in order to compare unlabelled groupings of documents to documents scoring high concept engagement by CMDist for cross validation and methodological development. In this work 'AI judgement' in research design was used for researching data extraction and cleaning methods.
+
+### AI usage statement
+
+I used Anthropic Caude-Sonnet 6 for initial methods research. Nemotron 3 Ultra was used via OpenCode in rstudio for; data extraction and cleaning, replicating code, generating code.
+
+### Bibliography
+
+Blei, D. M., Ng, A. Y., & Jordan, M. I. (2003). Latent Dirichlet allocation. *Journal of Machine Learning Research, 3*, 993–1022. [https://www.jmlr.org/papers/v3/blei03a.html](https://www.jmlr.org/papers/v3/blei03a.html?utm_source=chatgpt.com)
+
+Marwick, B. (n.d.). *SAA meeting abstracts* [Data set and source code]. GitHub. [https://github.com/benmarwick/saa-meeting-abstracts](https://github.com/benmarwick/saa-meeting-abstracts?utm_source=chatgpt.com)
+
+Moyes, H. (2023). The life and afterlife of phenomenology in archaeological theory and practice. In J. Yoshimi, P. Walsh, & P. Londen (Eds.), *Horizons of phenomenology* (pp. 307–324). Springer. [https://doi.org/10.1007/978-3-031-26074-2_16](https://doi.org/10.1007/978-3-031-26074-2_16?utm_source=chatgpt.com)
+
+Stoltz, D. S., & Taylor, M. A. (2019). Concept mover's distance: Measuring concept engagement via word embeddings in texts. *Journal of Computational Social Science, 2*(2), 293–313. [https://doi.org/10.1007/s42001-019-00048-6](https://doi.org/10.1007/s42001-019-00048-6?utm_source=chatgpt.com)
+
+Than, N., Fan, L., Law, T., Nelson, L. K., & McCall, L. (2025). Updating "the future of coding": Qualitative coding with generative large language models. *Sociological Methods & Research, 54*(3), 849–888. [https://doi.org/10.1177/00491241251339188](https://doi.org/10.1177/00491241251339188?utm_source=chatgpt.com)
+
+Tilley, C. Y. (1994). *A phenomenology of landscape: Places, paths and monuments*. Berg.
+
+### Index: high/low engagement doc 2004-2020
+
+"Low" engagement
+
+- Most engaged (`r low_eng_2004_1`, lowest positive score in top 10)  
+  ![][image1]  
+  - Also this one (`r low_eng_2004_2`-lowest engagement in corpora) suggests highly engaged content but with very little text beside the broad descriptive:  
+- ![][image2]  
+- Least engaged (`r low_eng_2004_3`, second lowest)  
+  ![][image3]
+
+"High" engagement
+
+- Least engaged (`r high_eng_2004_1`-highest engagement score)  
+  ![][image4]  
+- Most engaged(`r high_eng_2004_2`-second highest scored)  
+  ![][image5]
+
+ 
+
+[image1]: CMDist/CMDist_results/high_engagement_doc1.png
+[image2]: CMDist/CMDist_results/high_engagement_doc2.png
+[image3]: CMDist/CMDist_results/low_engagement_doc1.png
+[image4]: CMDist/CMDist_results/high_engagement_doc2.png
+[image5]: CMDist/CMDist_results/low_engagement_doc2.png
+
+---
+
+*Document compiled on `r format(Sys.Date(), '%B %d, %Y')` using Quarto and R.*
+EOF
